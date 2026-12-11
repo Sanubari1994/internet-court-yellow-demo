@@ -1,0 +1,27 @@
+{
+  "name": "yellow-demo",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "demo": "tsx src/demo.ts",
+    "demo:setup": "tsx src/demo.ts --phase=setup",
+    "demo:settle": "tsx src/demo.ts --phase=settle",
+    "demo:reset": "tsx src/demo.ts --fresh",
+    "probe": "tsx probe.ts",
+    "faucet": "tsx src/faucet.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@yellow-org/sdk": "^1.4.0",
+    "decimal.js": "^10.6.0",
+    "dotenv": "^18.0.10",
+    "https-proxy-agent": "^9.1.0",
+    "tsx": "^4.23.15",
+    "viem": "^2.58.13",
+    "ws": "^8.23.2"
+  },
+  "type": "module"
+}
