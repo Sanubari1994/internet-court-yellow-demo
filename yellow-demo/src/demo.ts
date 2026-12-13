@@ -1,11 +1,22 @@
-// Yellow (Nitrolite v1) sandbox demo — Mission 101 Internet Court x Yellow.
+// Yellow (Nitrolite v1) sandbox HELPER — Mission 101 Internet Court x Yellow.
+//
+// IMPORTANT, two different commands live in this repo:
+// 1. THIS file (npm run demo / demo:setup / demo:settle) is the
+//    environment-driven Yellow helper. It never reads GenLayer. In
+//    full/setup mode the split comes from VERDICT_BUYER / VERDICT_SELLER
+//    env vars, which are ASSET AMOUNTS (e.g. 7 and 3), not percentages.
+// 2. demo/run_demo.sh is the end-to-end BRIDGE: it files/judges the
+//    dispute on GenLayer, reads the verdict percentage, converts it to
+//    asset amounts via src/verdict.ts, and only then calls this helper's
+//    settle phase with those amounts.
+//
 // Buyer + seller trade inside one Yellow settlement room (app session).
 // Buyer deposits 10 yusd; initial escrow allocation buyer 10 / seller 0;
-// then applyVerdictSplit() moves to the GenLayer verdict split (default
-// buyer 7 / seller 3) and closes the session.
+// then the verdict split is applied and the session closes.
 //
 // SANDBOX ONLY. Disposable wallets from .env. Never mainnet, never real funds.
 import './proxy-ws.js';
+import { verdictToAmounts } from './verdict.js';
 import 'dotenv/config';
 
 import fs from 'node:fs';
@@ -44,8 +55,11 @@ const RPC_URL = requireEnv('RPC_URL');
 const CHAIN_ID = BigInt(requireEnv('CHAIN_ID'));
 const ASSET = requireEnv('ASSET').toLowerCase();
 const AMOUNT = new Decimal(requireEnv('APP_SESSION_AMOUNT')); // 10
-const VERDICT_BUYER = new Decimal(requireEnv('VERDICT_BUYER')); // 7
-const VERDICT_SELLER = new Decimal(requireEnv('VERDICT_SELLER')); // 3
+const ASSET_DECIMALS = Number(process.env.ASSET_DECIMALS?.trim() || '6'); // yusd: 6
+// Env-driven helper split, in ASSET AMOUNTS (not percentages). Only used
+// by the full phase; the GenLayer bridge passes its own converted amounts.
+const VERDICT_BUYER = new Decimal(process.env.VERDICT_BUYER?.trim() || '7');
+const VERDICT_SELLER = new Decimal(process.env.VERDICT_SELLER?.trim() || '3');
 const APPLICATION_ID = requireEnv('APPLICATION_ID');
 const FAUCET_URL = 'https://clearnet-sandbox.yellow.com/faucet/requestTokens';
 
@@ -54,9 +68,12 @@ const FAUCET_URL = 'https://clearnet-sandbox.yellow.com/faucet/requestTokens';
 //   Verdict split comes from VERDICT_BUYER / VERDICT_SELLER env vars.
 // setup: same as full but stops after stage 8 (escrow, read-back). The
 //   session stays open so a real GenLayer dispute can be filed against it.
-// settle --buyer N --seller M: reconnects, loads appSessionId from
-//   result.json, applies THAT split (the real GenLayer verdict) + closes.
-//   Use with the glue script demo/run_demo.sh for the true end-to-end flow.
+// settle --buyer-pct=P: reconnects, loads appSessionId from result.json,
+//   converts the GenLayer verdict percentage P of the room total into
+//   asset amounts (src/verdict.ts: floor at asset precision, remainder to
+//   seller, total preserved exactly), applies it + closes.
+// settle --buyer N --seller M: same, with pre-converted AMOUNTS.
+//   demo/run_demo.sh (the bridge) uses --buyer-pct with the real verdict.
 const argv = process.argv.slice(2);
 const PHASE = (argv.find((a) => a.startsWith('--phase='))?.split('=')[1] ?? 'full') as 'full' | 'setup' | 'settle';
 const argNum = (name: string) => {
@@ -66,18 +83,27 @@ const argNum = (name: string) => {
 let VERDICT_BUYER_RUN = VERDICT_BUYER;
 let VERDICT_SELLER_RUN = VERDICT_SELLER;
 if (PHASE === 'settle') {
-  const b = argNum('buyer');
-  const s = argNum('seller');
-  if (b === undefined || s === undefined) throw new Error('settle needs --buyer=N --seller=M (the GenLayer verdict split)');
-  if (!b.plus(s).equals(AMOUNT)) throw new Error(`settle split ${b}+${s} must equal ${AMOUNT}`);
-  VERDICT_BUYER_RUN = b;
-  VERDICT_SELLER_RUN = s;
+  const pct = argNum('buyer-pct');
+  if (pct !== undefined) {
+    // Percentage in, amounts out — never pass a percentage as an amount.
+    const amounts = verdictToAmounts(pct.toNumber(), AMOUNT, ASSET_DECIMALS);
+    VERDICT_BUYER_RUN = amounts.buyer;
+    VERDICT_SELLER_RUN = amounts.seller;
+    console.log(`verdict ${pct}% of ${AMOUNT} ${ASSET} -> buyer ${amounts.buyer} / seller ${amounts.seller} ${ASSET}`);
+  } else {
+    const b = argNum('buyer');
+    const s = argNum('seller');
+    if (b === undefined || s === undefined) throw new Error('settle needs --buyer-pct=P (GenLayer verdict) or --buyer=N --seller=M (amounts)');
+    if (!b.plus(s).equals(AMOUNT)) throw new Error(`settle split ${b}+${s} must equal ${AMOUNT} (amounts, not percentages)`);
+    VERDICT_BUYER_RUN = b;
+    VERDICT_SELLER_RUN = s;
+  }
 }
 if (PHASE !== 'full' && PHASE !== 'setup' && PHASE !== 'settle') throw new Error(`unknown --phase=${PHASE}`);
 
 if (BUYER_PK.toLowerCase() === SELLER_PK.toLowerCase()) throw new Error('Buyer and seller keys must differ');
-if (!VERDICT_BUYER.plus(VERDICT_SELLER).equals(AMOUNT)) {
-  throw new Error(`Verdict split ${VERDICT_BUYER}+${VERDICT_SELLER} must equal ${AMOUNT}`);
+if (PHASE === 'full' && !VERDICT_BUYER.plus(VERDICT_SELLER).equals(AMOUNT)) {
+  throw new Error(`Env verdict amounts ${VERDICT_BUYER}+${VERDICT_SELLER} must equal ${AMOUNT} (amounts, not percentages)`);
 }
 
 // ---------------------------------------------------------------- result log
@@ -315,7 +341,7 @@ async function main() {
     const appId = `${APPLICATION_ID}-${Date.now().toString(36)}`;
     result.applicationIdUsed = appId;
     try {
-      await seller.registerApp(appId, JSON.stringify({ name: 'Internet Court x Yellow demo' }), true);
+      await (seller as unknown as { registerApp: (id: string, meta: string, pub: boolean) => Promise<unknown> }).registerApp(appId, JSON.stringify({ name: 'Internet Court x Yellow demo' }), true);
       ok('register-app', `app=${appId}`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

@@ -9,7 +9,9 @@
     "demo:settle": "tsx src/demo.ts --phase=settle",
     "demo:reset": "tsx src/demo.ts --fresh",
     "probe": "tsx probe.ts",
-    "faucet": "tsx src/faucet.ts"
+    "faucet": "tsx src/faucet.ts",
+    "check:verdict": "tsx src/verdict.check.ts",
+    "verdict:amounts": "tsx src/verdict-cli.ts"
   },
   "keywords": [],
   "author": "",

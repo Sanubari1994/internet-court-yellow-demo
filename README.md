@@ -57,6 +57,65 @@ Seller agent ─┘        │ deposit 10 ytest.USD
 | `yellow-demo/` | Node.js, `@yellow-org/sdk` v1 | Yellow sandbox: faucet, app session, deposit, operate, close |
 | `demo/run_demo.sh` | Shell + GenLayer CLI | Glue: runs the whole flow end-to-end and prints every step |
 
+## Two commands, do not confuse them
+
+- **`yellow-demo/` (`npm run demo`) is the environment-driven Yellow
+  helper.** It never reads GenLayer. Its split comes from
+  `VERDICT_BUYER` / `VERDICT_SELLER` in `.env`, which are **asset
+  amounts** (default 7 / 3 of the 10-token room), not percentages.
+- **`demo/run_demo.sh` is the end-to-end bridge.** It is the only
+  command that reads the GenLayer verdict: it files and judges the
+  dispute, reads `split_buyer_pct` (an integer **percentage**, 0-100),
+  converts it to asset amounts, and settles the room with those amounts.
+
+### Verdict percentage -> asset amounts (corrected)
+
+The contract returns a percentage; Yellow allocations are amounts. The
+conversion lives in `yellow-demo/src/verdict.ts` and is the single
+source of truth used by both the bridge and the settle phase:
+
+- Amounts are quantized to the asset's decimals (`ASSET_DECIMALS`,
+  yusd = 6).
+- Buyer amount = `floor(roomTotal * split_buyer_pct / 100)` at that
+  precision (rounded down, so the buyer never receives more than the
+  verdict percentage).
+- Seller amount = `roomTotal - buyerAmount`, exactly. The
+  sub-precision remainder goes to the seller, so the two allocations
+  always sum to the room total to the last unit.
+- A 100% buyer verdict on the documented 10-token room settles
+  **10 / 0** (previously the bridge passed the percentage through and
+  the room rightly rejected 100 / 0).
+
+Checks (no network or keys needed):
+
+```bash
+cd yellow-demo && npm install && npm run check:verdict
+# full buyer refund 100% of 10 -> 10/0, full seller payment 0% -> 0/10,
+# partial 70/30 -> 7/3, odd splits, precision edges, invalid inputs,
+# and a 0-100 sweep proving the total is always preserved
+```
+
+### Running the bridge from a fresh clone
+
+```bash
+git clone https://github.com/Sanubari1994/internet-court-yellow-demo
+cd internet-court-yellow-demo/yellow-demo
+cp .env.example .env   # disposable buyer/seller keys + addresses
+npm install
+cd .. && ./demo/run_demo.sh
+```
+
+All paths and accounts are configurable via environment variables
+(`YELLOW_DIR`, `CONTRACT_DIR`, `COURT_CONTRACT`, `BUYER_CLI_ACCOUNT`,
+`GENLAYER_PASS_FILE` / `GENLAYER_CLI_PASSWORD`, `FEES_FILE`,
+`ROOM_AMOUNT`, `ASSET_SYMBOL`, `ASSET_DECIMALS`); see the header of
+`demo/run_demo.sh`. The buyer CLI account is the disposable Yellow
+buyer key imported into the GenLayer CLI and funded with test GEN —
+the contract only accepts dispute filings from the room's buyer or
+seller. The deployed court defaults to
+`0x1d72B2A04E01356ab9A5d956BCf375674EcAD0F4` on Studio (chain 61999).
+
+
 ## The contract
 
 `YellowRoomCourt` (Python, GenLayer runner v0.4, pin

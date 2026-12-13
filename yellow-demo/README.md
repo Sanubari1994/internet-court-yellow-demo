@@ -12,7 +12,7 @@ hanya di `.env` (mode 600). Bukan mainnet, bukan dana asli, bukan wallet user.
 ## Install
 
 ```bash
-cd ~/workspace/genlayer-m101/yellow-demo
+cd yellow-demo   # from the repository root
 npm install
 ```
 
@@ -21,13 +21,21 @@ npm install
 ```bash
 npm run demo        # alur lengkap: faucet → connect → home channel → session → deposit → operate → read → verdict split → close
 npm run demo:setup  # fase 1 saja: sampai escrow 10/0, session tetap TERBUKA (untuk file dispute GenLayer)
-npm run demo:settle -- --buyer=N --seller=M  # fase 2: terapkan split verdict ASLI GenLayer + close
+npm run demo:settle -- --buyer-pct=P        # fase 2: verdict GenLayer (PERSEN) dikonversi ke jumlah aset + close
+npm run demo:settle -- --buyer=N --seller=M  # fase 2 alternatif: jumlah aset yang sudah dikonversi
+npm run check:verdict                        # checks konversi persen -> jumlah (tanpa network)
 npm run faucet      # hanya faucet + cek saldo (client.getBalances)
 npm run probe       # hanya connect + getConfig/getBlockchains/getAssets/getBalances
 ```
 
-End-to-end (dipakai `demo/run_demo.sh` di repo induk): `demo:setup` →
-file dispute + judge di GenLayer → `demo:settle` dengan split verdict asli.
+PENTING: folder ini adalah **helper Yellow berbasis environment** — ia
+tidak pernah membaca GenLayer, dan `VERDICT_BUYER`/`VERDICT_SELLER` di
+`.env` adalah **jumlah aset**, bukan persen. Command yang benar-benar
+membaca verdict GenLayer adalah bridge `demo/run_demo.sh` di repo induk:
+`demo:setup` → file dispute + judge di GenLayer → konversi
+`split_buyer_pct` (persen) ke jumlah aset via `src/verdict.ts` (floor di
+presisi aset, sisa ke seller, total selalu persis) → `demo:settle
+--buyer-pct=P`.
 Monitor otomatis (`yellow-monitor.sh`, probe tiap 15 mnt sampai 12 Des 23:59
 UTC) menjalankan `npm run demo` begitu node kembali up.
 
