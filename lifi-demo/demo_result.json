@@ -1,0 +1,23 @@
+{
+  "lifi_route_id": "01a27779-c9a2-790f-b5fb-7fa421a9650c:0",
+  "lifi_tool": "Arbitrum Bridge",
+  "lifi_to_amount": "9975000000000000",
+  "contract": "0x5dDc3Cf8238d7a74fAcf5B40d2F4673B22952d84",
+  "deploy_tx": "0x7502e4acf50b10b70e04ca03919f94d149ed26c04cd52f14fef87d4db7041a6d",
+  "dispute_id": "lifi-1797300800",
+  "verdict": {
+    "dispute_id": "lifi-1797300800",
+    "reasoning": "The delivery is 41 words instead of 300 and lacks all required elements: cited sources, an APR table, and a risk section. It therefore clearly fails the brief.",
+    "split_buyer_pct": 100,
+    "verdict": "buyer_wins"
+  },
+  "settlement": {
+    "amount_wei": "10000000000000000",
+    "buyer_amount_wei": "10000000000000000",
+    "dispute_id": "lifi-1797300800",
+    "route_id": "01a27779-c9a2-790f-b5fb-7fa421a9650c:0",
+    "seller_amount_wei": "0",
+    "split_buyer_pct": 100,
+    "verdict": "buyer_wins"
+  }
+}
